@@ -10,6 +10,9 @@ class FormCat {
         this.bubble = null;
         this.bubbleAnimationFrame = null;
         this.context = null;
+        this.speech = null;
+        this.speechAnimationFrame = null;
+        this.speechTimeout = null;
     }
 
     createNeko() {
@@ -58,7 +61,6 @@ class FormCat {
 
         this.bubble.querySelector('#formcat-fill').addEventListener('click', async () => {
             console.log('🐱 FormCat: Fill requested');
-            this.hideMenu();
             
             // 1. Scan for fields
             const detectedFields = FormReader.scanFields();
@@ -206,53 +208,61 @@ class FormCat {
 
     speak(text) {
         if (!this.neko) return;
-        
-        // Remove existing speech bubble if any
-        const existing = document.querySelector('.formcat-speech');
-        if (existing) existing.remove();
 
-        const speech = document.createElement('div');
-        speech.className = 'formcat-speech';
-        speech.innerText = text;
-        
-        // Style it (will add to cat.css as well)
-        Object.assign(speech.style, {
-            position: 'absolute',
-            background: 'white',
-            border: '2px solid #ff9dcc',
-            borderRadius: '10px',
-            padding: '8px 12px',
-            fontSize: '13px',
-            zIndex: '1000001',
-            pointerEvents: 'none',
-            whiteSpace: 'nowrap',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
-        });
+        this.clearSpeech();
 
-        document.body.appendChild(speech);
+        this.speech = document.createElement('div');
+        this.speech.className = 'formcat-speech';
+        this.speech.innerText = text;
+        this.speech.style.position = 'fixed';
+        this.speech.style.zIndex = '1000001';
+
+        document.body.appendChild(this.speech);
 
         const updatePos = () => {
-            if (!this.neko || !speech.parentElement) return;
-            const catRect = this.neko.element.getBoundingClientRect();
-            const speechRect = speech.getBoundingClientRect();
+            if (!this.neko || !this.speech || !this.speech.parentElement) return;
+            const anchorRect = this.getSpeechAnchorRect();
+            const speechRect = this.speech.getBoundingClientRect();
             const speechWidth = Math.max(1, speechRect.width);
             const speechHeight = Math.max(1, speechRect.height);
             const left = this.clamp(
-                catRect.left + catRect.width / 2,
+                anchorRect.left + anchorRect.width / 2,
                 speechWidth / 2 + 8,
                 window.innerWidth - speechWidth / 2 - 8
             );
-            const top = Math.max(speechHeight + 8, catRect.top - 12);
-            speech.style.left = `${left}px`;
-            speech.style.top = `${top}px`;
-            requestAnimationFrame(updatePos);
+            const desiredTop = anchorRect.top - 8;
+            const top = this.clamp(desiredTop, speechHeight + 8, window.innerHeight - 8);
+            this.speech.style.left = `${left}px`;
+            this.speech.style.top = `${top}px`;
+            this.speechAnimationFrame = requestAnimationFrame(updatePos);
         };
         updatePos();
 
-        // Auto-remove after 3 seconds
-        setTimeout(() => {
-            speech.remove();
+        this.speechTimeout = setTimeout(() => {
+            this.clearSpeech();
         }, 3000);
+    }
+
+    getSpeechAnchorRect() {
+        if (this.bubble && !this.bubble.classList.contains('hidden')) {
+            return this.bubble.getBoundingClientRect();
+        }
+        return this.neko.element.getBoundingClientRect();
+    }
+
+    clearSpeech() {
+        if (this.speechAnimationFrame) {
+            cancelAnimationFrame(this.speechAnimationFrame);
+            this.speechAnimationFrame = null;
+        }
+        if (this.speechTimeout) {
+            clearTimeout(this.speechTimeout);
+            this.speechTimeout = null;
+        }
+        if (this.speech && this.speech.parentElement) {
+            this.speech.remove();
+        }
+        this.speech = null;
     }
 }
 

@@ -172,8 +172,11 @@ function triggerCat(context) {
     });
 
     if (window.formCat) {
+        const isSameAnchor = window.formCat.context && window.formCat.context.anchorField === context.anchorField;
         window.formCat.setContext(context);
-        window.formCat.appear(context);
+        if (!(window.formCat.state === 'active' && isSameAnchor)) {
+            window.formCat.appear(context);
+        }
     } else {
         window.__formCatContext = context;
         window.__formCatShouldAppear = true;
@@ -194,8 +197,18 @@ scanForForms();
 const observer = new MutationObserver((mutations) => {
     let shouldScan = false;
     for (const mutation of mutations) {
-        if (mutation.addedNodes.length > 0) {
-            shouldScan = true;
+        for (const node of mutation.addedNodes) {
+            if (!node || node.nodeType !== Node.ELEMENT_NODE) continue;
+            const el = /** @type {Element} */ (node);
+            const hasRelevantNode =
+                (typeof el.matches === 'function' && (el.matches('form') || el.matches(INTERACTIVE_SELECTOR))) ||
+                (typeof el.querySelector === 'function' && !!el.querySelector(`form, ${INTERACTIVE_SELECTOR}`));
+            if (hasRelevantNode) {
+                shouldScan = true;
+                break;
+            }
+        }
+        if (shouldScan) {
             break;
         }
     }
