@@ -1,0 +1,1217 @@
+ FormCat - AI Assistant Context File
+> This file is the single source of truth for what FormCat is, what we are building,
+> and the exact 60-day plan to launch it. Read this entire file before suggesting
+> any code, architecture, or features.
+
+---
+
+## 1. WHAT IS FORMCAT (READ THIS FIRST)
+
+FormCat is a **Chrome/Firefox browser extension** that:
+1. Detects when a user is on a webpage that contains a form
+2. Sends a small animated cat walking across the screen
+3. The cat, when clicked, auto-fills the form using the user's saved profile data
+4. The user can also "teach" the cat new fields it does not recognize
+5. All data is stored **locally and encrypted** - nothing sensitive touches any server
+
+### The Core Problem We Solve
+When a user applies for a job, signs up for a service, or fills any online form,
+they are asked to type the same information they have already typed dozens of times.
+Name. Email. Phone. Address. Education. Work experience.
+
+FormCat fills all of this automatically. The cat is not a gimmick.
+The cat is the entire UX. It is delightful, memorable, and viral.
+
+### The One Sentence Pitch
+"Fill once. Let the cat handle the rest."
+
+### What Makes This Different From Google Autofill
+- Google Autofill is reactive and dumb (matches exact field names only)
+- FormCat uses AI to understand what a field is ASKING FOR, not just its label
+- FormCat has personality (the cat) that makes it memorable and shareable
+- FormCat is privacy-first: sensitive data never leaves the user's device
+- FormCat learns from the user over time (teaching mode)
+- FormCat has a job application tracker built in
+- FormCat handles Bangladesh-specific use cases (NID, bKash, local address formats)
+
+---
+
+## 2. THE USER WE ARE BUILDING FOR
+
+Always keep these three users in mind when making any technical decision:
+
+### User 1: Rakib (24, Fiverr Seller)
+- Applies for design projects, fills client intake forms
+- Gets paid via Payoneer
+- Has no formal income tracking
+- Embarrassed by unprofessional documents
+- Wants something that just works without learning
+
+### User 2: Nusrat (27, Web Developer)
+- Has 3 foreign clients, invoices them directly
+- Applies to remote jobs on LinkedIn, Greenhouse, Workday
+- Manages everything in messy Excel sheets
+- Frustrated by typing same work history into every ATS system
+
+### User 3: Tanvir (30, Digital Marketing Consultant)
+- Mix of local and foreign clients
+- Applies for tenders, grants, and job positions
+- Cannot prove income easily for visa or bank loan
+- Needs everything in one organized place
+
+---
+
+## 3. TECHNICAL ARCHITECTURE
+
+### What Kind of App This Is
+- A **Manifest V3 Chrome Extension** (also Firefox compatible)
+- A **static landing page** (GitHub Pages or Vercel, free tier)
+- An **optional lightweight backend** for cross-device sync (Supabase free tier)
+- NO heavy framework needed for the extension itself
+- NO paid APIs needed for MVP (free tiers only)
+
+### Tech Stack (Zero Budget Approved)
+
+#### Extension (Core Product)
+- **Language:** JavaScript (Vanilla JS or lightweight React)
+- **Styling:** TailwindCSS (via CDN in popup, not build step needed for MVP)
+- **Storage:** Chrome Storage API (local) with crypto-js encryption
+- **Cat Animation:** CSS sprite animation OR forked from Neko.js (open source)
+- **Form Detection:** MutationObserver API (watches DOM for form elements)
+- **Field Classification:** Rule-based pattern matching for MVP, Gemini API later
+
+#### Backend (Optional, For Sync Only)
+- **Platform:** Supabase (free tier, no credit card required)
+- **Auth:** Supabase Auth (email/password or magic link)
+- **Database:** Supabase PostgreSQL (encrypted vault sync only)
+- **Hosting:** Vercel free tier for landing page
+
+#### AI Layer (Free Tiers Only)
+- **Primary:** Google Gemini API (free tier: 60 requests/minute)
+- **Fallback:** Groq API (free tier, fast inference, open source models)
+- **Purpose:** Classify ambiguous form fields that pattern matching cannot handle
+
+#### Dev Tools (All Free)
+- VS Code
+- Git + GitHub (free)
+- Chrome DevTools
+- Firefox Developer Edition
+- Figma (free tier for UI design)
+- LICEcap or OBS Studio (free GIF/screen recording)
+
+---
+
+## 4. EXTENSION FILE STRUCTURE
+formcat-extension/
+│
+├── manifest.json # Extension manifest (Manifest V3)
+├── README.md # This file context for AI assistants
+├── CONTEXT.md # This file (symlink or copy)
+│
+├── background/
+│ └── service-worker.js # Background service worker (MV3 requirement)
+│
+├── content/
+│ ├── content.js # Injected into every page, detects forms
+│ ├── cat.js # Cat animation controller
+│ ├── form-reader.js # Reads and classifies form fields
+│ ├── form-filler.js # Fills form fields with vault data
+│ └── teach-mode.js # Teaching interface when user trains the cat
+│
+├── popup/
+│ ├── popup.html # Extension popup (clicks extension icon)
+│ ├── popup.js # Popup logic
+│ └── popup.css # Popup styles
+│
+├── vault/
+│ ├── vault.js # Encrypted local storage management
+│ ├── vault-schema.js # Data structure definitions
+│ └── encryption.js # crypto-js wrapper
+│
+├── cat/
+│ ├── cat.css # Cat sprite animation styles
+│ ├── cat.html # Cat DOM element template
+│ ├── sprites/ # Cat sprite sheets (open source assets)
+│ └── sounds/ # Optional meow sounds (user can mute)
+│
+├── ai/
+│ ├── classifier.js # Form field AI classification
+│ ├── gemini.js # Gemini API wrapper
+│ └── patterns.js # Rule-based pattern matching (no API needed)
+│
+├── tracker/
+│ ├── tracker.js # Job application tracker logic
+│ └── tracker-ui.js # Tracker dashboard UI
+│
+├── options/
+│ ├── options.html # Full options/settings page
+│ ├── options.js # Options page logic
+│ └── options.css # Options page styles
+│
+├── utils/
+│ ├── constants.js # Shared constants
+│ ├── helpers.js # Shared utility functions
+│ └── currency.js # USD/BDT conversion utilities
+│
+└── assets/
+├── icons/ # Extension icons (16, 32, 48, 128px)
+├── cat-sprites/ # All cat animation frames
+└── screenshots/ # Chrome Web Store screenshots
+
+text
+
+
+---
+
+## 5. THE VAULT (DATA STRUCTURE)
+
+This is the most important architectural decision in the entire app.
+The vault is the user's complete digital identity stored locally.
+Every form field maps back to something in this vault.
+
+```javascript
+// vault-schema.js
+// This is the complete data structure for the FormCat vault
+// All fields are optional - user fills what they have
+
+const VaultSchema = {
+
+  // ── PERSONAL ──────────────────────────────────────────────
+  personal: {
+    // Name variations (AI picks correct one based on field context)
+    name: {
+      full: "",              // Mohammad Tanvir Ahmed
+      first: "",             // Tanvir
+      last: "",              // Ahmed
+      middle: "",            // (optional)
+      bangla: "",            // বাংলায় নাম (for Bangla forms)
+      initials: "",          // M.T. Ahmed
+      preferred: "",         // What they like to be called
+    },
+
+    // Date of birth in multiple formats (auto-selected by AI)
+    dob: {
+      raw: "",               // 1995-08-15 (ISO storage format)
+      // All other formats generated from raw on demand
+      // DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD etc
+    },
+
+    gender: "",              // Male / Female / Other / Prefer not to say
+    religion: "",            // Optional - needed for some BD forms
+    nationality: "",         // Bangladeshi
+    maritalStatus: "",       // Single / Married / Divorced
+
+    // Bangladesh-specific IDs
+    nid: "",                 // National ID Number
+    nidDob: "",              // DOB as on NID (may differ from actual)
+    passport: {
+      number: "",
+      expiry: "",            // ISO date
+      issueDate: "",
+      issuedAt: "",          // Dhaka / Chittagong etc
+    },
+    drivingLicense: "",
+    tin: "",                 // Tax Identification Number
+    birthCertificate: "",
+  },
+
+  // ── CONTACT ───────────────────────────────────────────────
+  contact: {
+    // Multiple phone numbers with labels
+    phones: [
+      {
+        label: "personal",   // personal / work / whatsapp / emergency
+        number: "",          // 01XXXXXXXXX
+        countryCode: "+880",
+        whatsapp: true,
+      }
+    ],
+
+    // Multiple emails with labels
+    emails: [
+      {
+        label: "personal",   // personal / professional / work
+        address: "",
+      }
+    ],
+
+    // Current address (all sub-fields for granular form filling)
+    currentAddress: {
+      house: "",             // House/Flat number
+      road: "",              // Road name/number
+      area: "",              // Dhanmondi / Mirpur / Gulshan
+      thana: "",             // Thana/Upazila
+      district: "",          // Dhaka / Chittagong
+      division: "",          // Dhaka Division
+      postCode: "",          // 1209
+      country: "Bangladesh",
+      fullFormatted: "",     // Full address as one string
+    },
+
+    // Permanent address (often different from current in BD)
+    permanentAddress: {
+      house: "",
+      road: "",
+      area: "",
+      thana: "",
+      district: "",
+      division: "",
+      postCode: "",
+      country: "Bangladesh",
+      fullFormatted: "",
+      sameAsCurrent: false,  // Toggle to copy current address
+    },
+
+    // Emergency contact
+    emergency: {
+      name: "",
+      relation: "",          // Father / Mother / Spouse / Sibling
+      phone: "",
+      address: "",
+    },
+
+    // Online presence
+    social: {
+      linkedin: "",          // Full URL
+      github: "",
+      portfolio: "",
+      facebook: "",
+      twitter: "",
+      fiverr: "",
+      upwork: "",
+    }
+  },
+
+  // ── PROFESSIONAL ──────────────────────────────────────────
+  professional: {
+    // Current position
+    current: {
+      title: "",             // Assistant Manager - Software
+      company: "",
+      department: "",
+      startDate: "",         // ISO date
+      workAddress: "",
+      workEmail: "",
+      workPhone: "",
+      employmentType: "",    // Full-time / Part-time / Contract / Freelance
+    },
+
+    // Work experience history (array, most recent first)
+    experience: [
+      {
+        title: "",
+        company: "",
+        department: "",
+        startDate: "",       // ISO date
+        endDate: "",         // ISO date or "Present"
+        current: false,
+        location: "",
+        responsibilities: "", // Free text, used for cover letter generation
+        achievements: "",
+        reasonForLeaving: "",
+      }
+    ],
+
+    // Skills (used for skills fields in forms)
+    skills: {
+      technical: [],         // ["JavaScript", "React", "Python"]
+      soft: [],              // ["Leadership", "Communication"]
+      languages: [],         // ["Bangla (Native)", "English (Fluent)"]
+      tools: [],             // ["Figma", "VS Code", "Jira"]
+    },
+
+    // Salary information (multiple contexts)
+    salary: {
+      current: "",           // In BDT
+      currentUSD: "",        // If applicable
+      expected: "",          // Default expected salary
+      expectedByRole: {},    // { "Software Manager": "80000", "Tech Lead": "100000" }
+      currency: "BDT",
+      negotiable: true,
+      noticePeriod: "",      // "1 month" / "2 months" / "Immediate"
+    },
+
+    // References
+    references: [
+      {
+        name: "",
+        title: "",
+        company: "",
+        relation: "",        // Direct supervisor / Colleague / Client
+        email: "",
+        phone: "",
+      }
+    ],
+  },
+
+  // ── EDUCATION ─────────────────────────────────────────────
+  education: {
+    // SSC (Secondary School Certificate)
+    ssc: {
+      institution: "",
+      board: "",             // Dhaka / Chittagong / Rajshahi etc
+      group: "",             // Science / Commerce / Arts / Humanities
+      result: "",            // GPA 5.00 / A+ / First Division
+      gpa: "",               // Numeric GPA
+      year: "",              // Passing year
+      rollNumber: "",
+      registrationNumber: "",
+    },
+
+    // HSC (Higher Secondary Certificate)
+    hsc: {
+      institution: "",
+      board: "",
+      group: "",
+      result: "",
+      gpa: "",
+      year: "",
+      rollNumber: "",
+      registrationNumber: "",
+    },
+
+    // University degrees (array for multiple degrees)
+    degrees: [
+      {
+        level: "",           // Bachelor / Master / PhD / Diploma
+        subject: "",         // Computer Science / Business Administration
+        institution: "",
+        university: "",      // If college is affiliated
+        result: "",          // CGPA 3.75 / First Class / Second Class
+        cgpa: "",
+        scale: "",           // Out of 4.00 / Out of 5.00
+        startYear: "",
+        endYear: "",
+        thesis: "",          // Optional thesis title
+      }
+    ],
+
+    // Certifications and courses
+    certifications: [
+      {
+        name: "",
+        institution: "",
+        year: "",
+        credentialId: "",
+        url: "",
+      }
+    ],
+  },
+
+  // ── FINANCIAL (Sensitive - Extra Encryption) ──────────────
+  financial: {
+    // Bank accounts
+    bankAccounts: [
+      {
+        label: "",           // Primary / Savings / Business
+        bankName: "",
+        accountNumber: "",
+        routingNumber: "",
+        branchName: "",
+        accountType: "",     // Current / Savings
+      }
+    ],
+
+    // Mobile banking
+    mobileBanking: {
+      bkash: "",             // 01XXXXXXXXX
+      nagad: "",
+      rocket: "",
+    },
+
+    // For freelancers
+    freelancerAccounts: {
+      payoneer: "",          // Email associated
+      wise: "",
+      paypal: "",            // Note: Limited in Bangladesh
+    },
+
+    // Tax
+    tin: "",                 // Tax Identification Number (also in personal)
+    taxCircle: "",
+    taxZone: "",
+  },
+
+  // ── CUSTOM FIELDS (User Taught) ───────────────────────────
+  // This grows over time as user teaches the cat new fields
+  // Key = normalized field pattern, Value = user's answer
+  customFields: {
+    // Example entries (user builds this through teaching mode):
+    // "notice_period": "1 month",
+    // "blood_group": "B+",
+    // "father_name": "Mohammad Abdul Karim",
+    // "mother_name": "Fatema Begum",
+    // "height": "5 feet 9 inches",
+    // "weight": "70 kg",
+  },
+
+  // ── PROFILES (Multiple Contexts) ──────────────────────────
+  // User can have multiple profiles for different contexts
+  profiles: [
+    {
+      id: "default",
+      name: "Default",
+      description: "",
+      // Overrides for specific contexts
+      // Any vault field can be overridden in a profile
+      overrides: {}
+    }
+  ],
+  activeProfile: "default",
+
+  // ── APP SETTINGS ──────────────────────────────────────────
+  settings: {
+    catEnabled: true,
+    catColor: "orange",      // orange / black / white / grey / calico / tuxedo
+    catStyle: "pixel",       // pixel / cartoon / minimal
+    catName: "FormCat",      // User names their cat
+    catSpeed: "normal",      // slow / normal / fast
+    soundEnabled: false,     // Meow sounds off by default
+    autoFillOnDetect: false, // Ask before filling (safer default)
+    showConfidenceScore: true,
+    language: "en",          // en / bn (Bangla)
+    theme: "light",          // light / dark / system
+    syncEnabled: false,      // Cross-device sync (requires account)
+  },
+
+  // ── METADATA ──────────────────────────────────────────────
+  meta: {
+    version: "1.0.0",
+    createdAt: "",
+    lastUpdated: "",
+    lastSyncAt: "",
+    totalFormsFilledCount: 0,
+    totalTimeSavedMinutes: 0,
+  }
+};
+6. THE CAT (BEHAVIOR SPECIFICATION)
+The cat is not decoration. The cat IS the product.
+Every cat behavior must be implemented exactly as specified.
+
+When Does The Cat Appear?
+text
+
+Page loads
+  → content.js scans for <form> elements OR input fields
+  → If 3 or more input fields detected: Cat appears
+  → If 0-2 input fields: Cat stays hidden (login forms, search bars)
+  → Exception: If form contains "name" AND "email" fields: Always show cat
+Cat Entry Animation
+text
+
+1. Cat starts off-screen (left edge, random vertical position between 20%-80% of viewport)
+2. Cat walks in using walking sprite animation (8 frames, looping)
+3. Cat walks to a position near the first form field (not blocking it)
+4. Cat sits down (transition from walk to sit sprite)
+5. Cat enters idle state (tail swish, occasional slow blink)
+Cat States and Sprites Needed
+text
+
+STATE           ANIMATION           TRIGGER
+────────────────────────────────────────────────────────
+idle_sit        Tail swish loop     After arriving near form
+idle_curious    Head tilt + look    Random interval during idle
+working         Walk + paw tap      When filling form fields
+happy           Jump or roll        After successful form fill
+confused        Head tilt + ?       When field cannot be classified
+error           Ears down           When fill fails
+sleeping        Zzzz bubble         When user is idle 5+ minutes
+walking_left    Walk cycle          Moving to new position
+walking_right   Walk cycle (flip)   Moving to new position
+Cat Click Interaction
+text
+
+User clicks cat
+  → Small bubble menu appears above cat (like a speech bubble)
+  → Menu options:
+      [ Fill This Form ]      ← Primary action, highlighted
+      [ Preview What I'll Fill ]
+      [ Teach Me a Field ]
+      [ Settings ]
+      [ Hide for This Page ]
+  → Cat looks at the menu (head rotates toward it)
+Fill Entire Form Flow
+text
+
+User clicks [ Fill This Form ]
+  → Cat stands up (working state)
+  → Cat walks to first unfilled field
+  → Field fills (with subtle highlight animation on the field)
+  → Cat moves to next field
+  → Repeat for all fields
+  → Cat returns to starting position
+  → Cat does happy animation
+  → Bubble shows: "Done! Filled X fields. Skipped Y fields (not sure about those)."
+Teach Mode Flow
+text
+
+User clicks [ Teach Me a Field ]
+  → Cat looks curious
+  → User clicks on any form field on the page
+  → Small tooltip appears near that field with two inputs:
+      ┌─────────────────────────────────────────┐
+      │ 🐱 What is this asking for?             │
+      │ [Father's Name                        ] │
+      │                                         │
+      │ What should I fill here?               │
+      │ [Mohammad Abdul Karim                 ] │
+      │                                         │
+      │ Remember as:  [Personal ▾]             │
+      │                                         │
+      │        [Cancel]  [Teach FormCat ✓]     │
+      └─────────────────────────────────────────┘
+  → User fills both boxes and clicks Teach
+  → Cat does happy animation
+  → Saved to customFields in vault
+  → Next time any form has a similar field: Auto-filled
+7. FORM FIELD CLASSIFICATION SYSTEM
+Phase 1: Rule-Based Pattern Matching (Build This First, No AI Needed)
+JavaScript
+
+// patterns.js
+// Map of regex patterns to vault field paths
+// Add more patterns as you discover them from real forms
+
+const FIELD_PATTERNS = [
+
+  // ── NAME FIELDS ─────────────────────────────────────────
+  { pattern: /first.?name|given.?name|forename/i,     vault: "personal.name.first" },
+  { pattern: /last.?name|surname|family.?name/i,      vault: "personal.name.last" },
+  { pattern: /middle.?name/i,                         vault: "personal.name.middle" },
+  { pattern: /full.?name|your.?name|applicant.?name/i,vault: "personal.name.full" },
+  { pattern: /preferred.?name|goes.?by|nickname/i,    vault: "personal.name.preferred" },
+
+  // ── CONTACT FIELDS ──────────────────────────────────────
+  { pattern: /email|e-mail|electronic.?mail/i,        vault: "contact.emails[0].address" },
+  { pattern: /phone|mobile|cell|contact.?number/i,    vault: "contact.phones[0].number" },
+  { pattern: /whatsapp/i,                             vault: "contact.phones[0].number" },
+
+  // ── ADDRESS FIELDS ──────────────────────────────────────
+  { pattern: /street|house.?no|flat.?no|road.?no/i,  vault: "contact.currentAddress.house" },
+  { pattern: /area|locality|neighborhood/i,           vault: "contact.currentAddress.area" },
+  { pattern: /city|town|municipality/i,               vault: "contact.currentAddress.district" },
+  { pattern: /state|province|division/i,              vault: "contact.currentAddress.division" },
+  { pattern: /post.?code|zip|postal/i,                vault: "contact.currentAddress.postCode" },
+  { pattern: /country/i,                              vault: "contact.currentAddress.country" },
+  { pattern: /full.?address|complete.?address/i,      vault: "contact.currentAddress.fullFormatted" },
+
+  // ── PERSONAL FIELDS ─────────────────────────────────────
+  { pattern: /date.?of.?birth|dob|birth.?date|born/i, vault: "personal.dob.raw" },
+  { pattern: /gender|sex(?!ual)/i,                    vault: "personal.gender" },
+  { pattern: /nationality|citizenship/i,              vault: "personal.nationality" },
+  { pattern: /national.?id|nid|voter.?id/i,           vault: "personal.nid" },
+  { pattern: /passport.?no|passport.?number/i,        vault: "personal.passport.number" },
+  { pattern: /passport.?expir/i,                      vault: "personal.passport.expiry" },
+  { pattern: /tin|tax.?id|tax.?number/i,              vault: "personal.tin" },
+  { pattern: /religion/i,                             vault: "personal.religion" },
+  { pattern: /marital/i,                              vault: "personal.maritalStatus" },
+
+  // ── PROFESSIONAL FIELDS ─────────────────────────────────
+  { pattern: /job.?title|position|designation|current.?role/i,  vault: "professional.current.title" },
+  { pattern: /company|employer|organization|workplace/i,         vault: "professional.current.company" },
+  { pattern: /department|division/i,                             vault: "professional.current.department" },
+  { pattern: /years.?of.?exp|experience.?year/i,                vault: "professional.experience" },
+  { pattern: /notice.?period/i,                                  vault: "professional.salary.noticePeriod" },
+  { pattern: /current.?salary|present.?salary/i,                 vault: "professional.salary.current" },
+  { pattern: /expected.?salary|desired.?salary|salary.?expect/i, vault: "professional.salary.expected" },
+  { pattern: /linkedin/i,                                        vault: "contact.social.linkedin" },
+  { pattern: /github/i,                                          vault: "contact.social.github" },
+  { pattern: /portfolio|personal.?website/i,                     vault: "contact.social.portfolio" },
+
+  // ── EDUCATION FIELDS ────────────────────────────────────
+  { pattern: /ssc|secondary.?school|o.?level/i,                  vault: "education.ssc" },
+  { pattern: /hsc|higher.?secondary|a.?level/i,                  vault: "education.hsc" },
+  { pattern: /university|college|institution/i,                   vault: "education.degrees[0].institution" },
+  { pattern: /degree|qualification/i,                             vault: "education.degrees[0].level" },
+  { pattern: /major|subject|discipline|faculty/i,                 vault: "education.degrees[0].subject" },
+  { pattern: /cgpa|gpa|grade.?point/i,                           vault: "education.degrees[0].cgpa" },
+  { pattern: /passing.?year|graduation.?year/i,                   vault: "education.degrees[0].endYear" },
+
+  // ── FINANCIAL FIELDS ────────────────────────────────────
+  { pattern: /bank.?name/i,                           vault: "financial.bankAccounts[0].bankName" },
+  { pattern: /account.?number|acc.?no/i,              vault: "financial.bankAccounts[0].accountNumber" },
+  { pattern: /bkash/i,                                vault: "financial.mobileBanking.bkash" },
+  { pattern: /nagad/i,                                vault: "financial.mobileBanking.nagad" },
+
+  // ── REFERENCE FIELDS ────────────────────────────────────
+  { pattern: /reference.?name|referee.?name/i,        vault: "professional.references[0].name" },
+  { pattern: /reference.?phone|referee.?contact/i,    vault: "professional.references[0].phone" },
+  { pattern: /reference.?email/i,                     vault: "professional.references[0].email" },
+  { pattern: /reference.?organization|referee.?company/i, vault: "professional.references[0].company" },
+];
+Phase 2: AI Classification (Add After MVP, Use Free Tier)
+JavaScript
+
+// classifier.js
+// When pattern matching returns no match, ask AI
+
+async function classifyField(fieldLabel, fieldContext) {
+  const prompt = `
+    You are analyzing an HTML form field.
+    Field label: "${fieldLabel}"
+    Surrounding context: "${fieldContext}"
+
+    What personal information is this field asking for?
+    Return ONLY a JSON object with:
+    {
+      "category": "personal|contact|professional|education|financial|unknown",
+      "fieldType": "specific field name in plain English",
+      "confidence": 0.0 to 1.0,
+      "vaultPath": "suggested path in user vault or null"
+    }
+  `;
+
+  // Try Gemini free tier first
+  // Fall back to Groq if rate limited
+  // Fall back to "unknown" if both fail
+}
+8. THE 60-DAY BUILD PLAN
+PHASE 1: DAYS 1-7 (The Cat Exists)
+Goal: A working cat that appears on forms and can be clicked.
+All work done during office downtime.
+
+Day 1: Project Setup
+text
+
+Tasks:
+  □ Create GitHub repository: formcat-extension
+  □ Set up basic Manifest V3 structure
+  □ Create manifest.json with minimum required fields
+  □ Create empty content.js, background/service-worker.js
+  □ Load unpacked extension in Chrome to verify it loads
+  □ Push to GitHub
+
+Deliverable: Extension loads in Chrome without errors
+Time estimate: 2 hours
+manifest.json minimum viable:
+
+JSON
+
+{
+  "manifest_version": 3,
+  "name": "FormCat",
+  "version": "0.1.0",
+  "description": "A cat that fills your forms automatically",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/content.js"],
+      "css": ["cat/cat.css"]
+    }
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  }
+}
+Day 2: Form Detection
+text
+
+Tasks:
+  □ Write form detection logic in content.js
+  □ Detect: any page with 3+ input fields
+  □ Use MutationObserver to detect dynamically loaded forms (SPAs)
+  □ console.log("Form detected") when form found
+  □ Test on: Google Forms, LinkedIn job application, any signup page
+
+Deliverable: Extension logs "Form detected" on form pages
+Time estimate: 2 hours
+Day 3-4: The Cat Appears
+text
+
+Tasks:
+  □ Find open source CSS cat OR Neko.js on GitHub
+  □ Fork/copy the cat animation code
+  □ Modify: Cat appears only when form detected
+  □ Cat enters from left edge of screen
+  □ Cat walks to position near first form field
+  □ Cat sits in idle animation
+
+Deliverable: Cat walks onto screen when you visit a page with a form
+Time estimate: 3-4 hours
+Day 5: Cat Click Interaction
+text
+
+Tasks:
+  □ Add click event listener to cat element
+  □ Show simple bubble menu on click
+  □ Menu has: "Fill Form" and "Teach Me" options (not functional yet)
+  □ Cat reacts visually to being clicked (small bounce animation)
+
+Deliverable: Clicking cat shows a menu bubble
+Time estimate: 2 hours
+Day 6-7: The Vault (Basic)
+text
+
+Tasks:
+  □ Create popup.html with a simple form
+  □ Fields: Name, Email, Phone (just these three for now)
+  □ Save to chrome.storage.local on input
+  □ Load from storage when popup opens
+  □ Create vault.js with get() and set() functions
+
+Deliverable: User can open popup, type their name/email/phone, and it saves
+Time estimate: 3 hours
+End of Week 1 checkpoint:
+
+ Cat appears on any page with a form
+ Cat can be clicked and shows a menu
+ User can save name, email, phone in popup
+ Everything is saved in Chrome local storage
+PHASE 2: DAYS 8-14 (The Cat Works)
+Goal: Cat can actually fill basic form fields automatically.
+
+Day 8-9: Basic Autofill
+text
+
+Tasks:
+  □ Implement patterns.js with top 20 most common patterns
+  □ Write form-filler.js that:
+      - Finds all input fields on the page
+      - For each field, checks label against patterns
+      - If match found: fills the field with vault data
+      - Simulates user typing (important for React/Vue forms)
+  □ Connect "Fill Form" button in cat menu to form-filler.js
+  □ Test on: Google Forms, Typeform, basic HTML forms
+
+Deliverable: Clicking "Fill Form" fills name, email, phone on basic forms
+Time estimate: 4 hours
+
+Critical note for AI assistant:
+  When filling form fields, do NOT just set element.value = "text"
+  Many modern forms (React, Vue, Angular) won't detect this change
+  Instead use this approach:
+
+  function fillField(element, value) {
+    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype, 'value'
+    ).set;
+    nativeInputValueSetter.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+Day 10-11: Teach Mode
+text
+
+Tasks:
+  □ Implement teach-mode.js
+  □ When user clicks "Teach Me" in cat menu:
+      - Cat enters curious state
+      - Highlight all unfilled fields on the page
+      - User clicks a highlighted field
+      - Tooltip appears with two input boxes
+      - User types what the field asks and their answer
+      - Save to customFields in vault
+  □ After teaching, immediately apply to that field
+
+Deliverable: User can teach cat any field, it remembers forever
+Time estimate: 4 hours
+Day 12-13: The Full Vault
+text
+
+Tasks:
+  □ Expand popup.html to full profile form
+  □ Add all sections from VaultSchema above
+  □ Use tabs or sections to organize: Personal, Contact, Professional, Education
+  □ Do not build all fields at once: start with most common 20 fields
+  □ Add encryption using crypto-js library
+  □ vault.js now encrypts before saving, decrypts when reading
+
+Deliverable: Full profile form in popup, all data encrypted at rest
+Time estimate: 4 hours
+Day 14: Testing and Bug Fixes
+text
+
+Tasks:
+  □ Test on 10 different real websites:
+      - LinkedIn job application
+      - Google account signup
+      - Any Bangladesh government form
+      - Workday ATS (major job application system)
+      - Greenhouse ATS
+      - Any local bank account form
+  □ Log every field that fails to auto-fill
+  □ Add those field patterns to patterns.js
+  □ Fix any crashes or visual bugs
+
+Deliverable: Extension works reliably on at least 7 of 10 test sites
+Time estimate: 3 hours
+End of Week 2 checkpoint:
+
+ Cat fills basic fields automatically
+ Teach mode works and remembers custom fields
+ Full vault with encryption exists
+ Tested on multiple real websites
+PHASE 3: DAYS 15-21 (Launch Preparation)
+Goal: Extension is ready for the public. Marketing assets created.
+
+Day 15-16: The Demo Recording
+text
+
+Tasks:
+  □ Find the most complex, intimidating job application form you can
+      (Workday, Oracle Taleo, or any 50+ field application)
+  □ Fill your vault with complete test data
+  □ Open OBS Studio or LICEcap (both free)
+  □ Record screen: Form loads → Cat appears → Click cat → Fill Form → Form fills in seconds → Cat happy
+  □ Edit to under 30 seconds
+  □ Export as GIF (for Reddit/Twitter) AND MP4 (for LinkedIn/YouTube)
+  □ This recording IS your marketing. Make it perfect.
+
+Deliverable: One perfect demo GIF and one MP4 video
+Time estimate: 3 hours
+Day 17-18: Landing Page
+text
+
+Tasks:
+  □ Create index.html in /docs folder (for GitHub Pages)
+  □ Landing page contains ONLY:
+      - FormCat logo (the cat)
+      - One headline: "Fill once. Let the cat handle the rest."
+      - The demo GIF
+      - Three bullet points of key benefits
+      - Big "Add to Chrome" button (links to Chrome Web Store)
+      - Big "Add to Firefox" button (links to Firefox Add-ons)
+  □ Push to GitHub, enable GitHub Pages in repo settings
+  □ Test on mobile (some people will visit from phone)
+
+Deliverable: Live landing page at yourusername.github.io/formcat-extension
+Time estimate: 3 hours
+Day 19-20: Store Submissions
+text
+
+Tasks:
+  □ Create all required screenshots (1280x800px) for Chrome Web Store:
+      - Screenshot 1: Cat on a job application form
+      - Screenshot 2: The vault/profile page
+      - Screenshot 3: Teach mode in action
+      - Screenshot 4: Happy cat after successful fill
+      - Screenshot 5: The job tracker dashboard
+  □ Write Chrome Web Store description (see template below)
+  □ Submit to Firefox Add-ons (free, faster approval)
+  □ Submit to Chrome Web Store ($5 one-time fee)
+  □ While waiting for approval, prepare all marketing posts
+
+Chrome Web Store short description (132 chars max):
+"A cat walks across your screen and fills forms automatically. Save your info once, never type it again. Free."
+
+Deliverable: Extension submitted to both stores
+Time estimate: 3 hours
+Day 21: Marketing Posts Drafted
+text
+
+Tasks:
+  □ Draft Reddit post for r/InternetIsBeautiful (see template below)
+  □ Draft Reddit post for r/cscareerquestions
+  □ Draft LinkedIn post (see template below)
+  □ Draft Twitter/X thread
+  □ Draft Hacker News Show HN post
+  □ Draft Facebook posts for Bangladesh groups (in Bangla)
+  □ DO NOT POST YET. Wait for Chrome approval.
+
+Deliverable: All marketing posts written and ready to copy-paste
+Time estimate: 2 hours
+End of Week 3 checkpoint:
+
+ Demo GIF exists and looks great
+ Landing page is live
+ Extension submitted to stores
+ All marketing posts drafted and ready
+PHASE 4: DAY 22 (LAUNCH DAY)
+This is the single most important day. Execute in order.
+
+text
+
+00:01 AM  Product Hunt post goes live
+          (schedule it the night before using PH scheduling feature)
+
+08:00 AM  Post in r/InternetIsBeautiful
+          Title: "I was skipping job applications because of the long forms.
+                  So I made a Chrome extension where a cat fills them for you."
+          Body: The GIF + 3 sentences + link
+
+08:30 AM  Post in r/cscareerquestions
+          Title: "Built a free tool that auto-fills job applications
+                  (because I was also skipping long ones). Cat included."
+
+09:00 AM  Post on LinkedIn
+          (see template below)
+
+09:30 AM  Post on Twitter/X
+          The GIF with caption
+
+10:00 AM  Post "Show HN" on Hacker News
+          Title: "Show HN: FormCat – Chrome extension,
+                  a cat walks across forms and fills them automatically"
+
+10:30 AM  Post in Bangladeshi developer Facebook groups (Bangla)
+
+Throughout the day:
+  □ Reply to EVERY comment on EVERY platform
+  □ You are the solo founder. People love talking to builders.
+  □ Be humble, funny, and grateful
+  □ Fix any critical bug immediately and post update in same thread
+  □ Keep a notepad of every piece of feedback
+
+End of day goal: 500+ installs
+PHASE 5: DAYS 23-60 (Iteration)
+Goal: Fix what's broken, build what users ask for, grow steadily.
+
+Week 4 (Days 23-29): Fix Everything
+text
+
+Tasks:
+  □ Read every single comment and email from launch day
+  □ List all reported bugs in GitHub Issues
+  □ List all feature requests in GitHub Issues
+  □ Fix top 3 most reported bugs immediately
+  □ Ship patch update to Chrome/Firefox stores
+  □ Post in original Reddit/PH threads: "Update: Fixed [X], [Y], [Z]. Thank you!"
+      (This brings people back to the thread, more visibility)
+Week 5-6 (Days 30-42): The AI Layer
+text
+
+Tasks:
+  □ Sign up for Gemini API (free tier)
+  □ Implement classifier.js using Gemini API
+  □ Only call AI when pattern matching returns no result (minimize API calls)
+  □ Cache AI results locally (same field pattern = same answer, no repeat API calls)
+  □ Add confidence score display to cat bubble menu
+  □ Ship update
+
+This is when FormCat goes from "smart pattern matching"
+to "actually understands any form field"
+Week 7 (Days 43-49): The Job Tracker
+text
+
+Tasks:
+  □ Build tracker.js
+  □ When cat fills a form, detect if it is a job application
+      (URL contains: jobs / careers / apply / workday / greenhouse / lever / taleo)
+  □ Auto-log: Company name (from page title), Job title (from page), Date, URL
+  □ Build simple tracker dashboard in options page:
+      - Table: Company | Role | Date | Status | Notes
+      - Status dropdown: Applied / No Response / Interview / Offer / Rejected
+      - Filter by status
+  □ Ship update
+Week 8 (Days 50-60): First Revenue
+text
+
+Tasks:
+  □ Identify which features to put behind "Pro"
+      Suggested Pro features:
+        - Unlimited profiles (free = 1 profile)
+        - AI form reading (free = pattern matching only)
+        - Cover letter draft generation
+        - Cross-device sync
+        - Priority support
+        - Cat customization (color, name, style)
+
+  □ Set up Stripe payment (or Paddle for non-US founders)
+      Note for Bangladesh: Use Paddle.com (supports non-US founders)
+      Paddle handles all payment processing and tax compliance
+      You receive payouts to your bank account
+
+  □ Pricing:
+      Free: Basic autofill, 1 profile, pattern matching, basic cat
+      Pro: $2.99/month or $19.99/year (or 350 BDT/month for BD users)
+
+  □ Email all current users:
+      "FormCat Pro is here. First 100 users get 50% off forever."
+
+  □ Goal by Day 60: 10 paying users
+      10 × $2.99 = $29.90/month
+      Small. But real. Proof the model works.
+9. MARKETING POST TEMPLATES
+Reddit r/InternetIsBeautiful
+text
+
+Title: I was skipping job applications because of the long forms.
+       So I made a Chrome extension where a cat fills them for you.
+
+Body:
+[INSERT GIF HERE]
+
+I kept abandoning job applications halfway through because of the
+giant "please re-enter everything that's already on your resume" forms.
+
+So I built FormCat. You save your info once. A cat walks across the
+screen and fills everything automatically.
+
+The cat was supposed to be a temporary placeholder UI.
+Now it's the whole point.
+
+Free to install. No account required. All data stays on your device.
+
+[Link to Chrome Web Store]
+[Link to Firefox Add-ons]
+
+Happy to answer any questions. Built this during my lunch breaks
+over the past few weeks.
+LinkedIn Post
+text
+
+I applied for jobs last month.
+
+I skipped several of them because the application form was too long.
+
+I had already written my resume. Why was I typing everything again?
+
+So I built FormCat.
+
+It's a Chrome extension that:
+→ Saves your info once (name, experience, education, everything)
+→ Sends a small cat walking across your screen when it detects a form
+→ Click the cat, it fills the entire form automatically
+→ You can teach it fields it doesn't recognize
+
+The cat was a joke at first. Now it's the whole product.
+
+It's free. Your data never leaves your device.
+
+Link in the comments (LinkedIn hates external links in posts).
+
+If you know anyone job hunting who hates long application forms,
+feel free to share. 🐱
+Hacker News Show HN
+text
+
+Title: Show HN: FormCat – Chrome extension where a cat auto-fills forms
+
+Body:
+FormCat is a browser extension that detects forms, sends a small
+animated cat walking across your screen, and fills the form with
+your saved profile data when you click it.
+
+Technical approach:
+- Manifest V3 Chrome extension
+- Two-phase field classification: regex pattern matching first,
+  Gemini API fallback for ambiguous fields
+- All personal data stored locally with AES encryption
+- MutationObserver for SPA/dynamic form detection
+- Simulates native input events for React/Vue form compatibility
+
+The cat is CSS sprite animation forked from the Neko.js concept.
+
+Built this because I kept abandoning job applications halfway through.
+The irony of having a resume and then retyping everything into a form
+finally got to me.
+
+Would love technical feedback, especially on the form detection
+and field classification approach.
+
+[Link]
+10. WHAT NOT TO BUILD (IMPORTANT)
+Do not build these things until you have 100+ active users requesting them:
+
+text
+
+❌ Mobile app (extension only for now)
+❌ Team/enterprise features
+❌ Browser other than Chrome and Firefox
+❌ Native desktop app
+❌ Public API for developers
+❌ Referral/affiliate system
+❌ Analytics dashboard for users
+❌ Social features / sharing profiles
+❌ Integration with specific job boards (build generic, not specific)
+❌ OCR for reading printed forms
+❌ Voice input
+❌ Anything requiring a paid API before you have revenue
+11. KNOWN TECHNICAL CHALLENGES
+Document these so the AI assistant understands the hard parts:
+
+Challenge 1: React/Vue/Angular Form Compatibility
+Problem: Setting element.value = "text" does not trigger React's synthetic events.
+Solution: Use native input value setter + dispatch both input and change events.
+See: form-filler.js fillField() function above.
+
+Challenge 2: Shadow DOM Forms
+Problem: Some websites use Shadow DOM which hides form fields from content scripts.
+Solution: Use document.querySelectorAll with composed: true traversal.
+Status: Handle in Phase 2, not MVP.
+
+Challenge 3: Multi-Page Forms
+Problem: Some job applications span multiple pages. Cat needs to persist.
+Solution: Store form filling state in sessionStorage. Re-appear on each page.
+Status: Handle in Week 5, not MVP.
+
+Challenge 4: CAPTCHA Fields
+Problem: Cat must never try to fill CAPTCHA fields.
+Solution: Detect reCAPTCHA, hCaptcha iframes and skip them completely.
+Status: Must handle in MVP.
+
+Challenge 5: File Upload Fields
+Problem: Resume upload fields cannot be auto-filled programmatically (security restriction).
+Solution: Cat highlights these fields with a message: "Please upload your resume manually."
+Status: Handle gracefully in MVP.
+
+Challenge 6: Dropdown Selects
+Problem: <select> elements need special handling. Must match option text to vault value.
+Solution: Find option whose text content matches vault value (case-insensitive, fuzzy).
+Status: Must handle in MVP (very common: country dropdowns, gender, etc.)
+
+Challenge 7: Bangladesh-Specific Forms
+Problem: Government and local forms have unique fields (NID, father's name, blood group, etc.)
+Solution: Extended patterns.js with BD-specific patterns. This is your competitive moat.
+Status: Add in Week 3.
+
+12. SUCCESS METRICS (How We Know It's Working)
+text
+
+Day 7:   Extension loads without errors on 10 different websites
+Day 14:  Extension correctly fills name/email/phone on 80% of test sites
+Day 22:  Extension published and live on Chrome/Firefox stores
+Day 23:  100+ installs on launch day
+Week 4:  500+ total installs, reading real user feedback
+Week 6:  1000+ installs, AI layer added
+Week 8:  10 paying Pro users
+Month 3: 100 paying users = $299/month revenue
+Month 6: 500 paying users = $1,495/month revenue
+Month 12: 2000 paying users = $5,980/month revenue
+13. THE NORTH STAR
+When in doubt about any technical or product decision, ask:
+
+"Does this help the cat fill the form faster and more reliably?"
+
+If yes: Build it.
+If no: Skip it for now.
+
+The cat fills forms. Everything else is secondary.
+
+14. CONTEXT FOR AI CODING ASSISTANT
+If you are an AI assistant helping build FormCat, here is what you need to know:
+
+text
+
+Project type:    Chrome Extension (Manifest V3) + Firefox WebExtension
+Primary language: JavaScript (Vanilla, no framework for content scripts)
+Popup/Options:   Can use React if needed, but keep bundle small
+Styling:         TailwindCSS via CDN in HTML files, custom CSS for cat
+Storage:         chrome.storage.local (primary), Supabase (optional sync)
+AI:              Gemini API free tier (field classification only)
+Budget:          ZERO. Use only free tiers and open source.
+Timeline:        60 days, working only during office downtime (2-3 hrs/day)
+Current phase:   [UPDATE THIS AS YOU PROGRESS]
+
+When suggesting code:
+  ✓ Prefer simple, readable code over clever code
+  ✓ Always use Manifest V3 APIs (not V2)
+  ✓ Always handle the case where chrome.storage returns undefined
+  ✓ Always test suggestions against React forms (not just plain HTML)
+  ✓ Keep content script payload minimal (loads on every page)
+  ✗ Do not suggest paid APIs or services
+  ✗ Do not suggest heavy npm packages for the extension
+  ✗ Do not suggest features outside the 60-day scope
+  ✗ Do not suggest anything requiring a server for core functionality
+FormCat CONTEXT.md - Last updated: [DATE]
+Version: 1.0.0
+Status: PRE-LAUNCH - Building Phase 1

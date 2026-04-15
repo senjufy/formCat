@@ -1,0 +1,51 @@
+/* FormCat bubble styles used with upstream neko.js sprite cat */
+
+.formcat-bubble {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -100%);
+    z-index: 1000000;
+    background: #fff;
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    border: 2px solid #1a1a1a;
+    min-width: 160px;
+}
+
+.formcat-bubble::after {
+    content: '';
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 10px solid transparent;
+    border-right: 10px solid transparent;
+    border-top: 10px solid #1a1a1a;
+}
+
+.formcat-bubble.hidden {
+    display: none !important;
+}
+
+.formcat-menu button {
+    display: block;
+    width: 100%;
+    background: #1a1a1a;
+    color: white;
+    border: none;
+    padding: 8px;
+    margin: 4px 0;
+    border-radius: 6px;
+    font-family: sans-serif;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.formcat-menu button:hover {
+    background: #444;
+}
+
+.hidden { display: none !important; }
