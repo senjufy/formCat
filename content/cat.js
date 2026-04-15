@@ -60,47 +60,47 @@ class FormCat {
         });
 
         this.bubble.querySelector('#formcat-fill').addEventListener('click', async () => {
-            console.log('🐱 FormCat: Fill requested');
+            console.log('FormCat: Fill requested');
             
             // 1. Scan for fields
             const detectedFields = FormReader.scanFields();
             if (detectedFields.length === 0) {
-                this.speak("🐱 No fields recognized! Try 'Teach Mode'.");
+                this.speak("No fields recognized! Try 'Teach Mode'.");
                 return;
             }
 
             // 2. Get data from Vault
             const vault = await Vault.get('formcat_vault');
             if (!vault) {
-                this.speak("🐱 Vault is empty! Fill it in the popup.");
+                this.speak("Vault is empty! Fill it in the popup.");
                 return;
             }
 
             let userData = vault.data;
             if (vault.isEncrypted) {
-                const password = Vault.getSessionPassword() || prompt("🐱 Vault is locked! Enter Master Password:");
+                const password = Vault.getSessionPassword() || prompt("Vault is locked! Enter Master Password:");
                 if (!password) return;
                 
                 userData = VaultEncryption.decryptJSON(vault.data, password);
                 if (!userData) {
-                    this.speak("🐱 Wrong password! Try again.");
+                    this.speak("Wrong password! Try again.");
                     return;
                 }
                 Vault.setSessionPassword(password); // Store for session
             }
 
             if (!userData) {
-                this.speak("🐱 No data found in vault.");
+                this.speak("No data found in vault.");
                 return;
             }
 
             // 3. Fill fields
             FormFiller.fillFields(detectedFields, userData);
-            this.speak(`🐱 Purr-fect! Filled ${detectedFields.length} fields.`);
+            this.speak(`FormCat: Purr-fect! Filled ${detectedFields.length} fields.`);
         });
 
         this.bubble.querySelector('#formcat-teach').addEventListener('click', () => {
-            console.log('🐱 FormCat: Teach mode requested');
+            console.log('FormCat: Teach mode requested');
             this.hideMenu();
             if (window.TeachMode) {
                 window.TeachMode.toggle();
