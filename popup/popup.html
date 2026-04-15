@@ -3,58 +3,132 @@
 <head>
     <title>FormCat</title>
     <style>
+        /* Modern professional color palette */
+        :root {
+            --brand-color: #ff8c00;
+            --brand-hover: #e67e00;
+            --bg-color: #ffffff;
+            --text-main: #2d3436;
+            --text-muted: #636e72;
+            --border-color: #dfe6e9;
+        }
+
         body {
-            width: 300px;
-            padding: 15px;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            width: 280px; /* Standard extension width */
+            padding: 24px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            line-height: 1.4;
         }
+
+        /* The Logo Section */
         .logo {
-            font-size: 24px;
-            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--brand-color);
+            margin-bottom: 16px;
+            letter-spacing: -0.5px;
+        }
+
+        /* A clean, minimalist SVG cat icon */
+        .cat-icon {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 8px;
+            fill: var(--brand-color);
+        }
+
+        p {
             text-align: center;
-            font-weight: bold;
-            color: #ff8c00;
+            font-size: 14px;
+            color: var(--text-muted);
+            margin: 0 0 20px 0;
         }
+
+        /* Preserving your .field styling but making it cleaner */
         .field {
-            margin-bottom: 12px;
+            margin-bottom: 16px;
         }
+
         .field label {
             display: block;
-            font-size: 12px;
-            color: #666;
-            margin-bottom: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            letter-spacing: 0.5px;
         }
+
         .field input {
             width: 100%;
-            padding: 8px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
+            padding: 10px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
             box-sizing: border-box;
+            font-size: 14px;
+            transition: all 0.2s ease;
         }
+
+        .field input:focus {
+            outline: none;
+            border-color: var(--brand-color);
+            box-shadow: 0 0 0 3px rgba(255, 140, 0, 0.1);
+        }
+
+        /* Primary Button */
         button {
-            background: #ff8c00;
+            width: 100%;
+            background: var(--brand-color);
             color: white;
             border: none;
-            padding: 10px;
-            border-radius: 4px;
+            padding: 12px;
+            border-radius: 6px;
             cursor: pointer;
-            font-weight: bold;
+            font-weight: 600;
+            font-size: 14px;
+            transition: background 0.2s ease;
         }
+
         button:hover {
-            background: #e67e00;
+            background: var(--brand-hover);
         }
+
+        /* Status Area */
         #status {
             text-align: center;
             font-size: 12px;
-            height: 15px;
-            margin-top: 5px;
+            font-weight: 500;
+            height: 18px;
+            margin-top: 15px;
+            color: var(--text-muted);
         }
     </style>
 </head>
 <body>
-    <div class="logo">🐱 FormCat</div>
+    <div class="logo">
+        FormCat
+    </div>
+
     <p>The cat is ready to help!</p>
+
+    <!-- 
+       Note: Ensure your popup.js adds elements into this space 
+       or that you add your <div class="field"> inputs back here.
+    -->
+
     <div id="status"></div>
+
+    <!-- Original Scripts -->
+    <script src="../utils/crypto-js.min.js"></script>
+    <script src="../vault/vault-schema.js"></script>
+    <script src="../vault/encryption.js"></script>
+    <script src="../vault/vault.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

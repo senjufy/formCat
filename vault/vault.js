@@ -4,6 +4,16 @@
  */
 
 const Vault = {
+    sessionPassword: null,
+
+    setSessionPassword(password) {
+        this.sessionPassword = password;
+    },
+
+    getSessionPassword() {
+        return this.sessionPassword;
+    },
+
     // Basic get from chrome.storage.local
     async get(key) {
         return new Promise((resolve) => {

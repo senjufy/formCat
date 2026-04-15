@@ -20,9 +20,17 @@
         "<all_urls>"
       ],
       "js": [
-        "content/content.js",
+        "utils/crypto-js.min.js",
+        "ai/patterns.js",
+        "vault/vault-schema.js",
+        "vault/encryption.js",
+        "vault/vault.js",
+        "content/form-reader.js",
+        "content/form-filler.js",
+        "content/teach-mode.js",
         "cat/neko.js",
-        "content/cat.js"
+        "content/cat.js",
+        "content/content.js"
       ],
       "css": [
         "cat/cat.css"
