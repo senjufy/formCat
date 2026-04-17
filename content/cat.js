@@ -27,6 +27,7 @@ class FormCat {
         // We handle interactions ourselves, so re-enable pointer events.
         this.neko.element.style.pointerEvents = 'auto';
         this.neko.element.style.cursor = 'pointer';
+        this.neko.element.style.setProperty('position', 'fixed', 'important');
 
         // Keep chase mode but target a fixed position near the detected form.
         this.neko.formcatTargetX = this.neko.targetX;

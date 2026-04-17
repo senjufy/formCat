@@ -5,8 +5,11 @@
 
 const INTERACTIVE_SELECTOR = 'input, select, textarea';
 const SKIP_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'hidden', 'checkbox', 'radio', 'file', 'image']);
-const FORM_HINT_PATTERN = /sign[\s-]?up|create account|register|join|login|log[\s-]?in|account|verify|verification|otp|2fa|password|email/i;
-const FIELD_HINT_PATTERN = /name|first|last|full.?name|email|mail|password|pass|phone|mobile|address|city|zip|postal|username|user|otp|code|verification/i;
+const ALLOW_PAGE_HINT_PATTERN = /sign[\s-]?up|create account|register|join|login|log[\s-]?in|checkout|billing|shipping|profile|contact|apply|application|verify|verification|otp|onboard|resume|cv|account/i;
+const ALLOW_FIELD_HINT_PATTERN = /first.?name|last.?name|full.?name|name|email|mail|password|pass|phone|mobile|address|city|state|zip|postal|country|username|dob|birth|verification|otp|cardholder|company/i;
+const DENY_PAGE_HINT_PATTERN = /search|filter|dashboard|console|query|sql|phpmyadmin|grafana|kibana|prometheus|logs|debug|report|analytics|settings|config|configuration|pipeline|deploy|terminal|command/i;
+const DENY_FIELD_HINT_PATTERN = /search|query|filter|keyword|regex|pattern|where|sql|sort|order by|offset|limit|aggregation|api.?key|secret|token|command|script|expression/i;
+const TOOLING_CONTAINER_SELECTOR = '.monaco-editor, .CodeMirror, [data-testid*="sql"], [data-testid*="query"], [data-test*="query"]';
 
 function isFillableField(el) {
     if (!el || !el.tagName || el.disabled || el.readOnly) return false;
@@ -76,10 +79,10 @@ function getFieldLabel(el) {
 function isHighConfidenceField(el) {
     const type = (el.type || '').toLowerCase();
     if (type === 'email' || type === 'password' || type === 'tel') return true;
-    return FIELD_HINT_PATTERN.test(getFieldSignalText(el));
+    return ALLOW_FIELD_HINT_PATTERN.test(getFieldSignalText(el));
 }
 
-function getPageFormHintsText() {
+function getPageContextText() {
     const title = document.title || '';
     const path = window.location.pathname || '';
     const host = window.location.hostname || '';
@@ -89,37 +92,49 @@ function getPageFormHintsText() {
     return `${host} ${path} ${title} ${headingText}`.toLowerCase();
 }
 
+function countMatchingFields(fields, pattern) {
+    return fields.reduce((count, field) => count + (pattern.test(getFieldSignalText(field)) ? 1 : 0), 0);
+}
+
 function scoreForm(form) {
     const { allFields, nonSearchFields } = collectFormFields(form);
     if (allFields.length === 0) return null;
 
+    const pageContextText = getPageContextText();
+    const formHintsText = `${form.id || ''} ${form.className || ''} ${form.getAttribute('name') || ''} ${form.getAttribute('aria-label') || ''} ${form.getAttribute('action') || ''}`.toLowerCase();
+    const formAndPageText = `${formHintsText} ${pageContextText}`;
     const hasSubmit = !!form.querySelector('button[type="submit"], input[type="submit"]');
     const hasPassword = nonSearchFields.some(field => (field.type || '').toLowerCase() === 'password');
     const hasEmail = nonSearchFields.some(field => (field.type || '').toLowerCase() === 'email');
-    const hasHighConfidenceField = nonSearchFields.some(isHighConfidenceField);
-    const hasLargeField = nonSearchFields.some(field => {
-        const tag = field.tagName.toLowerCase();
-        return tag === 'textarea' || tag === 'select';
-    });
-    const formHintsText = `${form.id || ''} ${form.className || ''} ${form.getAttribute('name') || ''} ${form.getAttribute('aria-label') || ''} ${form.getAttribute('action') || ''}`.toLowerCase();
-    const hasFormHints = FORM_HINT_PATTERN.test(formHintsText) || FORM_HINT_PATTERN.test(getPageFormHintsText());
+    const allowFieldMatches = countMatchingFields(nonSearchFields, ALLOW_FIELD_HINT_PATTERN);
+    const denyFieldMatches = countMatchingFields(allFields, DENY_FIELD_HINT_PATTERN);
+    const hasAllowPageHints = ALLOW_PAGE_HINT_PATTERN.test(formAndPageText);
+    const hasDenyPageHints = DENY_PAGE_HINT_PATTERN.test(formAndPageText);
+    const hasToolingAncestor = !!form.closest(TOOLING_CONTAINER_SELECTOR);
 
-    let score = 0;
-    if (nonSearchFields.length >= 2) score += 3;
-    if (hasSubmit) score += 2;
-    if (hasPassword) score += 2;
-    if (hasEmail) score += 1;
-    if (hasHighConfidenceField) score += 1;
-    if (hasLargeField) score += 1;
-    if (hasFormHints) score += 2;
-    if (nonSearchFields.length === 0) score -= 4;
+    let allowScore = 0;
+    if (nonSearchFields.length >= 2) allowScore += 2;
+    if (hasSubmit) allowScore += 1;
+    if (hasPassword) allowScore += 3;
+    if (hasEmail) allowScore += 2;
+    if (hasAllowPageHints) allowScore += 2;
+    allowScore += Math.min(3, allowFieldMatches);
 
-    const isRealForm = nonSearchFields.length > 0 && score >= 3;
+    let denyScore = 0;
+    if (nonSearchFields.length === 0) denyScore += 4;
+    denyScore += Math.min(4, denyFieldMatches);
+    if (hasDenyPageHints) denyScore += 3;
+    if (hasToolingAncestor) denyScore += 3;
+
+    const isRealForm =
+        nonSearchFields.length > 0 &&
+        allowScore >= 4 &&
+        allowScore >= denyScore + 2;
     if (!isRealForm) return null;
 
     return {
         form,
-        score,
+        score: allowScore - denyScore,
         allFields,
         fillableFields: nonSearchFields,
         anchorField: nonSearchFields[0]
@@ -127,25 +142,36 @@ function scoreForm(form) {
 }
 
 function getStandaloneFlowContext() {
-    const nonSearchFields = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))
+    const allFields = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))
         .filter(isFillableField)
-        .filter(field => !isSearchLikeField(field));
+        .filter(field => !field.closest(TOOLING_CONTAINER_SELECTOR));
+    const nonSearchFields = allFields.filter(field => !isSearchLikeField(field));
 
     if (nonSearchFields.length === 0) return null;
 
+    const pageText = getPageContextText();
     const highConfidenceFields = nonSearchFields.filter(isHighConfidenceField);
-    const hasPageFormHints = FORM_HINT_PATTERN.test(getPageFormHintsText());
+    const allowFieldMatches = countMatchingFields(nonSearchFields, ALLOW_FIELD_HINT_PATTERN);
+    const denyFieldMatches = countMatchingFields(allFields, DENY_FIELD_HINT_PATTERN);
+    const hasAllowPageHints = ALLOW_PAGE_HINT_PATTERN.test(pageText);
+    const hasDenyPageHints = DENY_PAGE_HINT_PATTERN.test(pageText);
 
-    const qualifies =
-        highConfidenceFields.length >= 2 ||
-        (highConfidenceFields.length >= 1 && hasPageFormHints);
+    let allowScore = 0;
+    if (highConfidenceFields.length >= 1) allowScore += 2;
+    if (highConfidenceFields.length >= 2) allowScore += 2;
+    if (hasAllowPageHints) allowScore += 2;
+    allowScore += Math.min(3, allowFieldMatches);
 
-    if (!qualifies) return null;
+    let denyScore = 0;
+    denyScore += Math.min(4, denyFieldMatches);
+    if (hasDenyPageHints) denyScore += 3;
+
+    if (allowScore < 4 || allowScore < denyScore + 2) return null;
 
     const anchorField = highConfidenceFields[0] || nonSearchFields[0];
     return {
         form: null,
-        score: highConfidenceFields.length + (hasPageFormHints ? 2 : 0),
+        score: allowScore - denyScore,
         allFields: nonSearchFields,
         fillableFields: highConfidenceFields.length > 0 ? highConfidenceFields : nonSearchFields,
         anchorField
